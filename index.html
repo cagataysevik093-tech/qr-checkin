@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Event Check-in</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; color: #2d3748; }
+
+header {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  color: white; padding: 18px 28px;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+}
+header h1 { font-size: 1.4rem; font-weight: 700; }
+.tab-btns { display: flex; gap: 8px; }
+.tab-btn {
+  background: rgba(255,255,255,0.15); color: white; border: none;
+  border-radius: 8px; padding: 7px 16px; font-size: 0.85rem; cursor: pointer; font-weight: 600;
+  transition: background 0.2s;
+}
+.tab-btn.active { background: rgba(255,255,255,0.35); }
+
+.container { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
+
+/* Tabs */
+.tab { display: none; }
+.tab.active { display: block; }
+
+/* Cards */
+.card {
+  background: white; border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 20px;
+  overflow: hidden;
+}
+.card-header {
+  padding: 16px 20px; font-weight: 700; font-size: 1rem;
+  background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.card-body { padding: 20px; }
+
+/* Buttons */
+.btn {
+  border: none; border-radius: 8px; padding: 9px 18px;
+  font-size: 0.88rem; cursor: pointer; font-weight: 600; transition: opacity 0.2s;
+}
+.btn:hover { opacity: 0.88; }
+.btn-primary { background: #4f46e5; color: white; }
+.btn-success { background: #10b981; color: white; }
+.btn-danger  { background: #ef4444; color: white; }
+.btn-gray    { background: #e2e8f0; color: #555; }
+.btn-sm { padding: 5px 12px; font-size: 0.8rem; }
+
+/* Form */
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 0.85rem; font-weight: 600; color: #555; margin-bottom: 5px; }
+.form-group input, .form-group select {
+  width: 100%; border: 1px solid #e2e8f0; border-radius: 8px;
+  padding: 9px 12px; font-size: 0.9rem; font-family: inherit;
+}
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 600px) { .form-row { grid-template-columns: 1fr; } }
+.form-actions { display: flex; gap: 8px; margin-top: 6px; }
+
+/* Events grid */
+.events-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.event-card {
+  background: white; border-radius: 12px; padding: 18px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  border-left: 4px solid #4f46e5;
+}
+.event-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+.event-meta { font-size: 0.8rem; color: #718096; margin-bottom: 12px; line-height: 1.6; }
+.event-stats {
+  background: #f0f4ff; border-radius: 8px; padding: 8px 12px;
+  font-size: 0.85rem; color: #4f46e5; font-weight: 600; margin-bottom: 12px;
+}
+.event-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.no-events { text-align: center; color: #a0aec0; padding: 40px; }
+
+/* QR Modal */
+.modal-bg {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.5); z-index: 200;
+  align-items: center; justify-content: center;
+}
+.modal-bg.open { display: flex; }
+.modal {
+  background: white; border-radius: 16px; padding: 28px;
+  max-width: 420px; width: 95vw;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.2); text-align: center;
+}
+.modal h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
+.modal p { font-size: 0.85rem; color: #718096; margin-bottom: 18px; }
+#qrCanvas { margin: 0 auto 16px; display: block; }
+.checkin-link {
+  background: #f0f4ff; border-radius: 8px; padding: 10px 14px;
+  font-size: 0.8rem; color: #4f46e5; word-break: break-all;
+  margin-bottom: 16px; cursor: pointer;
+}
+.modal-close-btn { margin-top: 8px; }
+
+/* Attendance table */
+.att-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.att-header h2 { font-size: 1rem; font-weight: 700; }
+.search-input {
+  border: 1px solid #e2e8f0; border-radius: 8px;
+  padding: 7px 12px; font-size: 0.88rem; width: 200px;
+}
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+thead th {
+  background: #f8fafc; padding: 10px 12px;
+  text-align: left; font-weight: 700; color: #555;
+  border-bottom: 2px solid #e2e8f0;
+}
+tbody td { padding: 10px 12px; border-bottom: 1px solid #f0f0f0; }
+tbody tr:last-child td { border-bottom: none; }
+.badge-dup { background: #fee2e2; color: #b91c1c; border-radius: 6px; padding: 2px 8px; font-size: 0.75rem; font-weight: 700; }
+.badge-ok  { background: #d1fae5; color: #065f46; border-radius: 6px; padding: 2px 8px; font-size: 0.75rem; font-weight: 700; }
+.no-att { text-align: center; color: #a0aec0; padding: 30px; }
+
+/* Check-in form page */
+.checkin-page {
+  display: none; position: fixed; inset: 0;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  z-index: 300; align-items: center; justify-content: center; padding: 20px;
+}
+.checkin-page.open { display: flex; }
+.checkin-box {
+  background: white; border-radius: 16px; padding: 32px;
+  max-width: 420px; width: 100%;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.25);
+}
+.checkin-box h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: 4px; }
+.checkin-box .event-subtitle { font-size: 0.85rem; color: #718096; margin-bottom: 22px; }
+.success-msg {
+  text-align: center; padding: 20px 0;
+}
+.success-icon { font-size: 3rem; margin-bottom: 12px; }
+.success-msg h3 { font-size: 1.1rem; font-weight: 700; color: #10b981; margin-bottom: 6px; }
+.success-msg p { font-size: 0.88rem; color: #718096; }
+</style>
+</head>
+<body>
+
+<!-- Organizer UI -->
+<header>
+  <h1>Event Check-in Manager</h1>
+  <div class="tab-btns">
+    <button class="tab-btn active" onclick="showTab('events')">Events</button>
+    <button class="tab-btn" onclick="showTab('attendance')">Attendance</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Events Tab -->
+  <div class="tab active" id="tab-events">
+
+    <div class="card">
+      <div class="card-header">
+        <span>Create New Event</span>
+      </div>
+      <div class="card-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Event Name *</label>
+            <input type="text" id="ev_name" placeholder="e.g. Annual Tech Summit">
+          </div>
+          <div class="form-group">
+            <label>Location *</label>
+            <input type="text" id="ev_location" placeholder="e.g. Room 101, Main Hall">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Date *</label>
+            <input type="date" id="ev_date">
+          </div>
+          <div class="form-group">
+            <label>Time</label>
+            <input type="time" id="ev_time">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" onclick="createEvent()">Create Event</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span>Your Events</span>
+        <span id="evCount" style="font-size:0.85rem;color:#718096;font-weight:400"></span>
+      </div>
+      <div class="card-body">
+        <div class="events-grid" id="eventsGrid">
+          <div class="no-events">No events yet. Create your first event above.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Attendance Tab -->
+  <div class="tab" id="tab-attendance">
+    <div class="card">
+      <div class="card-body">
+        <div class="att-header">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <h2>Attendance List</h2>
+            <select id="filterEvent" onchange="renderAttendance()" style="border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;font-size:0.85rem">
+              <option value="">All Events</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input class="search-input" id="searchAtt" placeholder="Search..." oninput="renderAttendance()">
+            <button class="btn btn-success btn-sm" onclick="exportCSV()">Export CSV</button>
+          </div>
+        </div>
+
+        <div id="statsBar" style="margin-bottom:14px"></div>
+
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>ID</th>
+                <th>Event</th>
+                <th>Check-in Time</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="attBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- QR Modal -->
+<div class="modal-bg" id="qrModal">
+  <div class="modal">
+    <h3 id="qrEventName"></h3>
+    <p>Attendees can scan the QR code or use the link below to check in.</p>
+    <canvas id="qrCanvas"></canvas>
+    <div class="checkin-link" id="checkinLinkText" onclick="copyLink()">Click to copy link</div>
+    <div style="display:flex;gap:8px;justify-content:center">
+      <button class="btn btn-primary btn-sm" onclick="copyLink()">Copy Link</button>
+      <button class="btn btn-gray btn-sm" onclick="closeQR()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-bg" id="editModal">
+  <div class="modal" style="text-align:left">
+    <h3 style="margin-bottom:16px">Edit Event</h3>
+    <input type="hidden" id="edit_id">
+    <div class="form-group"><label>Event Name</label><input type="text" id="edit_name"></div>
+    <div class="form-group"><label>Location</label><input type="text" id="edit_location"></div>
+    <div class="form-row">
+      <div class="form-group"><label>Date</label><input type="date" id="edit_date"></div>
+      <div class="form-group"><label>Time</label><input type="time" id="edit_time"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+      <button class="btn btn-gray" onclick="closeEdit()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Check-in Form (simulates mobile page) -->
+<div class="checkin-page" id="checkinPage">
+  <div class="checkin-box">
+    <div id="checkinFormWrap">
+      <h2 id="ci_eventName">Event Check-in</h2>
+      <div class="event-subtitle" id="ci_eventMeta"></div>
+      <div class="form-group">
+        <label>Full Name *</label>
+        <input type="text" id="ci_name" placeholder="Your full name">
+      </div>
+      <div class="form-group">
+        <label>Email Address *</label>
+        <input type="email" id="ci_email" placeholder="your@email.com">
+      </div>
+      <div class="form-group">
+        <label>Student / Attendee ID *</label>
+        <input type="text" id="ci_id" placeholder="e.g. S12345">
+      </div>
+      <div id="ci_error" style="color:#ef4444;font-size:0.85rem;margin-bottom:10px;display:none"></div>
+      <div class="form-actions">
+        <button class="btn btn-primary" style="flex:1" onclick="submitCheckin()">Check In</button>
+        <button class="btn btn-gray" onclick="closeCheckin()">Cancel</button>
+      </div>
+    </div>
+    <div class="success-msg" id="checkinSuccess" style="display:none">
+      <div class="success-icon">✅</div>
+      <h3>Check-in Successful!</h3>
+      <p id="success_name"></p>
+      <p style="margin-top:8px;color:#a0aec0;font-size:0.8rem">You're all set for the event.</p>
+      <button class="btn btn-primary" style="margin-top:20px" onclick="closeCheckin()">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let events = JSON.parse(localStorage.getItem('ci_events') || '[]');
+let attendance = JSON.parse(localStorage.getItem('ci_attendance') || '[]');
+let activeCheckinEventId = null;
+
+function save() {
+  localStorage.setItem('ci_events', JSON.stringify(events));
+  localStorage.setItem('ci_attendance', JSON.stringify(attendance));
+}
+
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+  if (name === 'attendance') renderAttendance();
+}
+
+// Events
+function createEvent() {
+  const name     = document.getElementById('ev_name').value.trim();
+  const location = document.getElementById('ev_location').value.trim();
+  const date     = document.getElementById('ev_date').value;
+  const time     = document.getElementById('ev_time').value;
+  if (!name || !location || !date) { alert('Please fill in name, location, and date.'); return; }
+  events.push({ id: Date.now().toString(), name, location, date, time });
+  save();
+  ['ev_name','ev_location','ev_date','ev_time'].forEach(id => document.getElementById(id).value = '');
+  renderEvents();
+}
+
+function renderEvents() {
+  const grid = document.getElementById('eventsGrid');
+  document.getElementById('evCount').textContent = events.length + ' event(s)';
+  if (!events.length) {
+    grid.innerHTML = '<div class="no-events">No events yet. Create your first event above.</div>';
+    return;
+  }
+  grid.innerHTML = events.map(ev => {
+    const count = attendance.filter(a => a.eventId === ev.id).length;
+    return `
+    <div class="event-card">
+      <h3>${esc(ev.name)}</h3>
+      <div class="event-meta">
+        📅 ${ev.date}${ev.time ? ' · ' + ev.time : ''}<br>
+        📍 ${esc(ev.location)}
+      </div>
+      <div class="event-stats">👥 ${count} checked in</div>
+      <div class="event-actions">
+        <button class="btn btn-primary btn-sm" onclick="showQR('${ev.id}')">QR Code</button>
+        <button class="btn btn-success btn-sm" onclick="openCheckinDemo('${ev.id}')">Test Form</button>
+        <button class="btn btn-gray btn-sm" onclick="openEdit('${ev.id}')">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteEvent('${ev.id}')">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function deleteEvent(id) {
+  if (!confirm('Delete this event and all its attendance records?')) return;
+  events = events.filter(e => e.id !== id);
+  attendance = attendance.filter(a => a.eventId !== id);
+  save(); renderEvents();
+}
+
+function openEdit(id) {
+  const ev = events.find(e => e.id === id);
+  document.getElementById('edit_id').value = id;
+  document.getElementById('edit_name').value = ev.name;
+  document.getElementById('edit_location').value = ev.location;
+  document.getElementById('edit_date').value = ev.date;
+  document.getElementById('edit_time').value = ev.time || '';
+  document.getElementById('editModal').classList.add('open');
+}
+
+function saveEdit() {
+  const id = document.getElementById('edit_id').value;
+  const ev = events.find(e => e.id === id);
+  ev.name     = document.getElementById('edit_name').value.trim();
+  ev.location = document.getElementById('edit_location').value.trim();
+  ev.date     = document.getElementById('edit_date').value;
+  ev.time     = document.getElementById('edit_time').value;
+  save(); closeEdit(); renderEvents();
+}
+
+function closeEdit() { document.getElementById('editModal').classList.remove('open'); }
+
+// QR Code
+function showQR(id) {
+  const ev = events.find(e => e.id === id);
+  const link = location.href.split('?')[0] + '?checkin=' + id;
+  document.getElementById('qrEventName').textContent = ev.name;
+  document.getElementById('checkinLinkText').textContent = link;
+  document.getElementById('checkinLinkText').dataset.link = link;
+  const canvas = document.getElementById('qrCanvas');
+  QRCode.toCanvas(canvas, link, { width: 220, margin: 2 }, () => {});
+  document.getElementById('qrModal').classList.add('open');
+}
+
+function closeQR() { document.getElementById('qrModal').classList.remove('open'); }
+
+function copyLink() {
+  const link = document.getElementById('checkinLinkText').dataset.link;
+  navigator.clipboard.writeText(link).then(() => alert('Link copied!'));
+}
+
+// Check-in form
+function openCheckinDemo(id) {
+  activeCheckinEventId = id;
+  const ev = events.find(e => e.id === id);
+  document.getElementById('ci_eventName').textContent = ev.name;
+  document.getElementById('ci_eventMeta').textContent = '📅 ' + ev.date + (ev.time ? ' · ' + ev.time : '') + '  📍 ' + ev.location;
+  document.getElementById('ci_name').value = '';
+  document.getElementById('ci_email').value = '';
+  document.getElementById('ci_id').value = '';
+  document.getElementById('ci_error').style.display = 'none';
+  document.getElementById('checkinFormWrap').style.display = 'block';
+  document.getElementById('checkinSuccess').style.display = 'none';
+  document.getElementById('checkinPage').classList.add('open');
+}
+
+function submitCheckin() {
+  const name  = document.getElementById('ci_name').value.trim();
+  const email = document.getElementById('ci_email').value.trim().toLowerCase();
+  const attId = document.getElementById('ci_id').value.trim();
+  const errEl = document.getElementById('ci_error');
+  if (!name || !email || !attId) { showErr('Please fill in all fields.'); return; }
+  if (!/\S+@\S+\.\S+/.test(email)) { showErr('Please enter a valid email address.'); return; }
+
+  const existing = attendance.find(a => a.eventId === activeCheckinEventId && (a.email === email || a.attendeeId === attId));
+  if (existing) {
+    showErr('⚠️ Duplicate check-in detected. This email or ID has already checked in.');
+    return;
+  }
+
+  attendance.push({
+    id: Date.now().toString(),
+    eventId: activeCheckinEventId,
+    name, email,
+    attendeeId: attId,
+    time: new Date().toLocaleString()
+  });
+  save();
+  renderEvents();
+  document.getElementById('success_name').textContent = 'Welcome, ' + name + '!';
+  document.getElementById('checkinFormWrap').style.display = 'none';
+  document.getElementById('checkinSuccess').style.display = 'block';
+}
+
+function showErr(msg) {
+  const el = document.getElementById('ci_error');
+  el.textContent = msg; el.style.display = 'block';
+}
+
+function closeCheckin() {
+  document.getElementById('checkinPage').classList.remove('open');
+  activeCheckinEventId = null;
+  renderEvents();
+}
+
+// Attendance
+function renderAttendance() {
+  const filterEv = document.getElementById('filterEvent').value;
+  const search   = document.getElementById('searchAtt').value.toLowerCase();
+
+  // Update event filter dropdown
+  const sel = document.getElementById('filterEvent');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">All Events</option>' + events.map(e => `<option value="${e.id}" ${e.id===cur?'selected':''}>${esc(e.name)}</option>`).join('');
+  sel.value = cur;
+
+  let rows = attendance;
+  if (filterEv) rows = rows.filter(a => a.eventId === filterEv);
+  if (search)   rows = rows.filter(a =>
+    a.name.toLowerCase().includes(search) ||
+    a.email.toLowerCase().includes(search) ||
+    a.attendeeId.toLowerCase().includes(search)
+  );
+
+  // Stats
+  const total = rows.length;
+  const dups  = rows.filter(a => {
+    return attendance.filter(b => b.eventId === a.eventId && (b.email === a.email || b.attendeeId === a.attendeeId)).length > 1;
+  }).length;
+  document.getElementById('statsBar').innerHTML = `
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <span style="background:#ede9fe;color:#5b21b6;border-radius:8px;padding:5px 12px;font-size:0.82rem;font-weight:700">Total: ${total}</span>
+      ${dups ? `<span style="background:#fee2e2;color:#b91c1c;border-radius:8px;padding:5px 12px;font-size:0.82rem;font-weight:700">Duplicates flagged: ${dups}</span>` : ''}
+    </div>`;
+
+  const body = document.getElementById('attBody');
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="7" class="no-att">No attendance records found.</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = rows.map((a, i) => {
+    const ev = events.find(e => e.id === a.eventId);
+    const isDup = attendance.filter(b => b.eventId === a.eventId && (b.email === a.email || b.attendeeId === a.attendeeId)).length > 1;
+    return `<tr>
+      <td>${i+1}</td>
+      <td>${esc(a.name)}</td>
+      <td>${esc(a.email)}</td>
+      <td>${esc(a.attendeeId)}</td>
+      <td>${ev ? esc(ev.name) : '—'}</td>
+      <td>${a.time}</td>
+      <td>${isDup ? '<span class="badge-dup">Duplicate</span>' : '<span class="badge-ok">OK</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function exportCSV() {
+  const filterEv = document.getElementById('filterEvent').value;
+  let rows = attendance;
+  if (filterEv) rows = rows.filter(a => a.eventId === filterEv);
+  const lines = [['Name','Email','Attendee ID','Event','Date','Location','Check-in Time','Status']];
+  rows.forEach(a => {
+    const ev = events.find(e => e.id === a.eventId) || {};
+    const isDup = attendance.filter(b => b.eventId === a.eventId && (b.email === a.email || b.attendeeId === a.attendeeId)).length > 1;
+    lines.push([a.name, a.email, a.attendeeId, ev.name||'', ev.date||'', ev.location||'', a.time, isDup?'Duplicate':'OK']);
+  });
+  const csv = lines.map(r => r.map(c => `"${String(c||'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const el = document.createElement('a');
+  el.href = URL.createObjectURL(blob);
+  el.download = 'attendance_export.csv';
+  el.click();
+}
+
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Handle ?checkin= URL param (for QR scan simulation)
+function checkURLParams() {
+  const params = new URLSearchParams(location.search);
+  const cid = params.get('checkin');
+  if (cid) {
+    const ev = events.find(e => e.id === cid);
+    if (ev) openCheckinDemo(cid);
+  }
+}
+
+// Init
+document.getElementById('ev_date').value = new Date().toISOString().split('T')[0];
+renderEvents();
+checkURLParams();
+
+document.getElementById('qrModal').addEventListener('click', function(e) { if(e.target===this) closeQR(); });
+document.getElementById('editModal').addEventListener('click', function(e) { if(e.target===this) closeEdit(); });
+</script>
+</body>
+</html>
